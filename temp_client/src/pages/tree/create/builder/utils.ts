@@ -1,4 +1,4 @@
-import { FamilyTreeDAOV2 } from "types";
+import { FamilyTreeDAOV2, KinshipType } from "types";
 
 export const assignNodeIdsToRelationshipBuckets = (val: FamilyTreeDAOV2) => {
 

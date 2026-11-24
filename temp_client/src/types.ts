@@ -462,7 +462,7 @@ export interface FamilyMemberDTO {
   node_id: string;
   occupation: string;
   parents: string[]; // node_ids
-  position?: { x: number; y: number };
+  position?: NodePosition;
   profile_url?: string;
   siblings: string[]; // node_ids
   spouses: string[]; // node_ids
@@ -483,13 +483,15 @@ export interface MembersPositions {
 
 export interface MemberPosition {
   id: number,
-  new_position: { x: number, y: number }
+  new_position: NodePosition
 }
 
 export enum orientationEnum {
   'vertical' = 'vertical',
   'horizontal' = 'horizontal',
 }
+
+export type NodePosition = {x: number, y: number};
 
 // ============================================================================
 // TREE VISUALIZATION & NODES
@@ -513,7 +515,7 @@ export interface TreeNode {
 
 export type ReactFlowNode = Partial<FamilyMemberDTO> & {
   type: string;
-  position: { x: number, y: number },
+  position: NodePosition,
   children: string;
   spouses: string;
   data: Partial<FamilyMemberDTO>;
@@ -521,7 +523,7 @@ export type ReactFlowNode = Partial<FamilyMemberDTO> & {
 
 export interface ReactFlowEdge {
   id: string;
-  position: { x: number, y: number };
+  position: NodePosition;
   data: { label: string };
 }
 
@@ -726,13 +728,12 @@ export type ManageTreeAPIEndpointResponse = Promise<APIEndpointResponse<FamilyTr
 export type APIDeleteTreeResponse = Promise<APIEndpointResponse<void> | null>;
 export type GetTreeAPIEndpointResponse = Promise<APIEndpointResponse<FamilyTree | null>>;
 export type APIFamilyMemberArrayKeys = keyof Pick<FamilyMemberDTO, 'children' | 'parents' | 'siblings' | 'spouses'>;
-export type Coorddinates = { x: number; y: number };
+export type Coorddinates = NodePosition;
 export type TreeNodeData = NodeProps['data'] & FamilyMemberDTOV2 & {
   highlighted?: boolean;
   selected?: boolean;
   onClick?: () => void;
   sources?: FamilyMemberDTOV2[]; // the parent(s)
-  // position: {x: number, y: number}
 }
 
 export type ExpandableNodeData = {
@@ -774,6 +775,7 @@ export type FamilyMemberDAOV2 = Pick<FamilyMemberDTOV2,
   'first_name' |
   'gender' |
   'last_name' |
+  'position' |
   'marital_status' |
   'node_id' |
   'occupation' |
@@ -783,7 +785,7 @@ export type FamilyMemberDAOV2 = Pick<FamilyMemberDTOV2,
     step_number: number;
     send_invite: boolean;
     parents?: string[];
-    siblings?: {node_id: string, shared_parent?: string}[]; // the shared parent's node_id. USed to differentiate half siblings
+    siblings?: { node_id: string, shared_parent?: string }[]; // the shared parent's node_id. USed to differentiate half siblings
     spouses?: string[];
     children?: string[];
   };
@@ -797,7 +799,9 @@ export type FamilyTreeDAOV2 = Pick<FamilyTreeDTOV2,//? family tree form data
 >
   & {
     current: FamilyMemberDAOV2 | undefined;
+    previous: FamilyMemberDAOV2 | undefined; // the member for which we selected a relation to fill the form for. current moves to latest once its been added and had its node generated.
     relatedToNodeId: string | undefined;
+    next_kin?: KinshipType;
     members: {
       [key: string]: FamilyMemberDAOV2; // node_id key
     }
@@ -839,6 +843,7 @@ export interface FamilyMemberDTOV2 {
   node_id: string;
   occupation: string | null;
   profile_url: string | null;
+  position: NodePosition;
   tree_id: number;
   user_id: number | null;
   created_at: string;
@@ -849,6 +854,7 @@ export interface FamilyMemberDTOV2 {
 export interface FamilyTreeDTOV2 {
   id: number;
   visibility: TreeVisibility;
+  selected: string;
   name: string;
   active: boolean;
   default_generation_depth: number;
@@ -892,7 +898,7 @@ export type GetMemberBloodlineResponse = APIEndpointResponse<{
 export interface LayoutNode {
   id: string;
   type: string;
-  position: { x: number; y: number };
+  position: NodePosition;
   data: Record<string, unknown>;
   draggable: boolean;
 }

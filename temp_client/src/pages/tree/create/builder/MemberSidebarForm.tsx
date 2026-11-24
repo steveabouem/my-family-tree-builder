@@ -1,13 +1,12 @@
-import React, { useContext, useEffect } from 'react';
+import React from 'react';
 import { useFormikContext } from 'formik';
 import { Trans } from '@lingui/macro';
-import { v4 } from 'uuid';
 import { FamilyTreeDAOV2, FieldsSection, genderOptions, InputType, maritalStatusOptions, MemberVisibility } from 'types';
 import BaseDropDown from 'components/common/dropdowns/BaseDropdown';
 import FieldSectionsGenerator from 'components/common/forms/FieldSectionsGenerator';
 
 const MemberSidebarForm = () => {
-  const { values,setFieldValue} = useFormikContext<FamilyTreeDAOV2>();
+  const { values } = useFormikContext<FamilyTreeDAOV2>();
   const sections: FieldsSection[] = [
     {
       title: <Trans>member_settings</Trans>, fields: [
@@ -80,19 +79,6 @@ const MemberSidebarForm = () => {
       ]
     }
   ];
-
-  useEffect(() => {
-    generateNodeId();
-  }, []);
-
-  function generateNodeId() {
-    const isNew = !values?.current?.node_id;
-    const newNodeId = isNew ? v4() : values?.current?.node_id;
-
-    if (isNew) {
-      setFieldValue('current.node_id', newNodeId);
-    }
-  }
 
   return (
     <FieldSectionsGenerator sections={sections} />

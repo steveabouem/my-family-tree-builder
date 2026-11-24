@@ -8,7 +8,7 @@ import { DropdownOption, ExpandableNodeProps, Gender, KinshipType } from 'types'
 import { Trans } from '@lingui/macro';
 import { useState } from 'react';
 import { AddIcon, RemoveIcon } from 'utils/assets/icons';
-
+//TODO: implement grouping per family. use this: https://reactflow.dev/learn/layouting/sub-flows
 const relativeOptions: DropdownOption[] = [
   { label: <Trans>add parent</Trans>, value: KinshipType.parent },
   { label: <Trans>add sibling</Trans>, value: KinshipType.sibling },

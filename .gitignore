@@ -22,3 +22,7 @@ temp_api/dist/src/services/serviceHelpers.js
 temp_api/dist/src/services/types.js
 temp_api/dist/src/services/user.js
 temp_api/dist/src/utils/toolkit.js
+
+# Local backlog
+Tickets.md
+CODESTEPS.md

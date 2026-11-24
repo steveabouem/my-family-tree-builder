@@ -1,26 +1,25 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Box, FormControlLabel, Grid2, Radio, RadioGroup, Typography } from '@mui/material';
+import { Box, Button, FormControlLabel, Grid2, Radio, RadioGroup, Typography } from '@mui/material';
 import { Trans } from '@lingui/macro';
-import { ExpandableNodeData, FamilyMemberDAOV2, FamilyTreeDAOV2, FlowComponentTypes, KinshipType, MemberVisibility } from 'types';
 import GlobalContext from 'contexts/creators/global';
-import { addEdge, Node, useEdgesState, useNodesState } from '@xyflow/react';
+import { addEdge, Edge, Node, Position, useEdgesState, useNodesState } from '@xyflow/react';
 import { useNavigate } from 'react-router';
+import { useFormikContext } from 'formik';
+import { v4 } from 'uuid';
+import { ExpandableNodeData, FamilyMemberDAOV2, FamilyTreeDAOV2, FlowComponentTypes, KinshipType, NodePosition, MemberVisibility } from 'types';
 import GenealogyTree from 'pages/tree/layout/GenealogyTree';
 import { useCreateFamilyTree } from 'api';
 import PageUrls from 'utils/urls';
 import MemberSidebar from './MemberSidebar';
 import BoxRow from 'components/common/containers/column';
-import { useFormikContext } from 'formik';
-import { v4 } from 'uuid';
-import { FaBackwardStep } from 'react-icons/fa6';
-import { siblingGap } from 'pages/constants';
+import { treeNodeHeight, treeNodeOffsetX, treeNodeOffsetY, treeNodeWidth } from 'pages/constants';
 
 
 export const FamilyTreeBuilderContainer: React.FC = () => {
   const [isTreeExpanded, setIsTreeExpanded] = useState(false);
   const { updateModal, clearModal } = useContext(GlobalContext);
   const { mutate: createFamilyTreeMutation, error, isPending } = useCreateFamilyTree();
-  const { values, setFieldValue, setValues } = useFormikContext<FamilyTreeDAOV2>();
+  const { values, setFieldValue, setValues, resetForm } = useFormikContext<FamilyTreeDAOV2>();
   const navigate = useNavigate();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<ExpandableNodeData, FlowComponentTypes.expandableNode>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
@@ -28,7 +27,7 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
   const latestValuesRef: any = useRef({});
 
   useEffect(() => {
-    generateInitialNode();
+    generateNodeId();
   }, []);
 
   // keep an always fresh values reference This is necessary for the modal's addRElative,
@@ -39,19 +38,28 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
     // @ts-ignore
   }, [values]);
 
-  useEffect(() => {
-    console.log({nodes});
-  }, [nodes]);
-
   // const onConnect = useCallback(
   //   (params: any) => setEdges((els: any) => addEdge(params, els)),
   //   [],
   // );
 
-  function getMissingFields(): { valid: boolean; missing: string } {
+  function generateNodeId() {
+    const isNew = !values?.current?.node_id;
+
+    if (isNew) {
+      const newNodeId = v4();
+      setFieldValue('current.node_id', newNodeId);
+    }
+  }
+
+  const requireFieldsStatus = useCallback((): { valid: boolean; missing: string } => {
     let allValid = true;
     let missing = '';
-
+    const incomingMember = latestValuesRef.current?.current;
+    let existingMembers = latestValuesRef.current?.members || {};
+    // @ts-ignore
+    const targettedMember = latestValuesRef.current?.selected;
+    const hasMinRequiredRelatives = !!incomingMember && (!!targettedMember || !Object.keys(existingMembers).length);
     requiredFields.forEach((key: keyof FamilyMemberDAOV2) => {
       if (!latestValuesRef?.current?.current?.[key]) {
         allValid = false;
@@ -59,11 +67,19 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
       }
     });
 
-    return ({ missing, valid: allValid });
-  }
+    return ({ missing, valid: allValid && hasMinRequiredRelatives });
+  }, [values]);
 
-  function showRelativeModal(relation: KinshipType, meta?: string) {
-    const currentVals = getMissingFields();
+  /**
+   * 
+   * @param nodeId of the member the dropdown was opened from
+   * @param relation 
+   * @param meta any extra info. tbd on structure
+   */
+  function showRelativeModal(meta?: string) {
+    const currentVals = requireFieldsStatus();
+    const relation = latestValuesRef?.current?.next_kin;
+    console.log('RELATION? ', { relation, nextKin: latestValuesRef?.current?.next_kin });
 
     if (currentVals.valid) {
       updateModal({
@@ -71,7 +87,7 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         buttons: { cancel: true, confirm: true },
         title: <Trans>add_relative</Trans>,
         content: <Box>
-          {relation}
+          {latestValuesRef?.current?.relation}
         </Box>,
         hidden: false
       });
@@ -86,21 +102,69 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
     }
   }
 
-  function generateInitialNode(sourceNodeid?: string): void {
-    const initialNode: any = {
-      id: sourceNodeid || v4(),
-      type: FlowComponentTypes.expandableNode,
-      data: {
-        member: {},
-        selected: false,
-        addRelative: (k: KinshipType, meta?: string) => { showRelativeModal(k, meta) },
-        onClick: () => ({}),
-      },
-      position: { x: 0, y: 0 },
-    };
+  function calculatePositionFromExistingKin(existingPosition: NodePosition, incomingIsOlder?: boolean): NodePosition {
+    let newPosition: { x: number, y: number } = { x: 0, y: 0 };
+    const relation = latestValuesRef.current.next_kin;
 
-    setNodes([{ ...initialNode }]);
+    switch (relation) {
+      case KinshipType.sibling:
+        newPosition.y = existingPosition.y;
+        // ?V2 order the siblings horizontaly 
+        if (incomingIsOlder) {
+          newPosition.x = existingPosition.x + treeNodeWidth;
+        } else {
+          newPosition.x = existingPosition.x - treeNodeWidth;
+        }
+        break;
+      case KinshipType.spouse:
+        newPosition.x = existingPosition.x - treeNodeWidth;
+        newPosition.y = existingPosition.y;
+
+        break;
+      case KinshipType.child:
+        // ?V2 order the children horizontaly
+        newPosition.y = existingPosition.y - treeNodeHeight;
+
+        break;
+      case KinshipType.parent:
+        newPosition.y = existingPosition.y - treeNodeHeight;
+    }
+
+    return newPosition;
   }
+
+  function backfillMembersRelationshipArrays(existingMemberNodeId: string, selectedRel: KinshipType) {
+
+    const incomingMember = latestValuesRef.current?.current;
+    const existingMembers = latestValuesRef.current?.members || {};
+    const currentMemberNodeId = incomingMember?.node_id || '';
+    let existingHasIncomingAsRelation = false;
+    const newNodeId = v4();
+
+    if (incomingMember?.node_id) {
+      const newMemberRelationshipArray = [incomingMember.node_id];
+      // verify if existing members are related to incoming
+      const existingMemberPreviousRelations = existingMembers?.[existingMemberNodeId]?.[selectedRel] || [];
+      const incomingHasExistingAsRelation = incomingMember?.[selectedRel]?.includes(existingMemberNodeId);
+
+      if (selectedRel === KinshipType.parent) {
+        /* when existing member needs to lookup their parents, we check:
+        * all existing parents: update existing member's parents array with their node_ids
+        * all existing siblings: update existing member's siblings' parents array with the same parents node_ids
+        */
+        existingHasIncomingAsRelation = existingMemberPreviousRelations.find(
+          (info: { node_id: string, shared_parent: string }) => info.node_id === currentMemberNodeId);
+      } else {
+        existingHasIncomingAsRelation = existingMemberPreviousRelations.find(
+          (d: any) => d === currentMemberNodeId);
+      }
+
+      if (existingHasIncomingAsRelation || incomingHasExistingAsRelation) {
+        newMemberRelationshipArray.push(existingMembers[existingMemberNodeId].node_id);
+        setFieldValue(`members[m]?.[rel]`, [...existingMembers[existingMemberNodeId]?.[selectedRel] || [], { node_id: newNodeId }]);
+      }
+    }
+  };
 
   /**
    * ## Adds a relative node both on screen and in the form values
@@ -110,74 +174,148 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
    * - Lookup other existing members in values that would share the same relation (the one in the params) (exp father means you need to lookup currnt mmbr's siblings)
    * - Resets the 'current' member object from the form
    * - copies it to the relevant kinship array in the members copy of the previous current values.
-   * *Note:* 
-   * #
-   * By the time this function is invoked, the values in current will have been saved, meaning they will
-  * have a copy in the members object. 
   * */
-  function addMember(relation: KinshipType, meta?: string) {
-    const incomingMember = latestValuesRef.current?.current;
-    const existingMembers = latestValuesRef.current?.members || {};
-    const currentMemberNodeId = incomingMember?.node_id || '';
+  function addMember(relation?: KinshipType, meta?: string) {
+    const valuesRef = latestValuesRef?.current || {};
+    // @ts-ignore
+    const targettedMemberNode = valuesRef?.selected;
+    const relativesPosition = valuesRef?.members?.[targettedMemberNode]?.position || { x: 0, y: 0 };
+    const incomingMember = valuesRef?.current;
+    const position = calculatePositionFromExistingKin(relativesPosition);
+    let existingMembers = valuesRef?.members || {};
+    const targettedMember = valuesRef?.members?.[targettedMemberNode];
     const newNodeId = v4();
-    const currentNodes: any = [];
-    let inverseRelation;
+    const hasMinRequiredRelatives = !!incomingMember && (!!targettedMember || !Object.keys(existingMembers).length);
+    console.log({ targettedMember, targettedMemberNode, existingMembers, incomingMember });
 
-    if (!!incomingMember) {
-      const newMemberRelationshipArray = [incomingMember.node_id];
+    /*
+    1 add 1st member with no relatives
+    2 then, and relatives from first member added onward (no node is rendered until the form has generated at least one member)
+    2a fill in new member's direct relation arrays first(if adding a sibling, update both the incoming and the targetted members' siblings array)
+    2b update all other relation types:
+    -> ADDING NEW MEMBER AS SIBLING
+      if targetted member has parents, add them to the incoming member's parents array (I think I added a parent marker for half siblings). 
+      Similarly, if targetted member has siblings, add them to the incoming member's siblings array, and add the incoming as sibling to all of those existing siblings, not just the targetted member.
+    -> ADDING NEW MEMBER AS CHILD
+      loop through targetted member's children, and update siblings array of each, also update incoming's siblings array with all those existing children.
+      all siblings must have each other's node_ids in there, but only one time
+      loop through targtetted member's spouses and update incoming's parents array with both targetted and the parent. 
+      nice to have in the UI would be to ask if existing spouse is the intended parent, or present a choice if more than one partner present.
+    -> ADDING NEW MEMBER AS PARENT
+      loop through targtted member's parents, update them with incoming as child (the parent marker I mentionned above will be used here to make sure the right parent is chosen)
+      loop through targetted member's sibling, update with incoming as an additional parent, depending on if the marker indicates it. Again, I dont see any other relation needing attention here.
+    -> ADDING NEW MEMBER AS SPOUSE
+      update incoming and targetted with each other as spouses
+      loop through targetted's children, update with incoming as an additional parent, depending on if the marker indicates it. I dont see any other relation needing attention here.
+    */
+    if (hasMinRequiredRelatives) {
+      let targettedMembersSiblings = targettedMember?.siblings || [];
+      let targettedMembersParents = targettedMember?.parents || [];
 
       switch (relation) {
+        //? -> ADDING NEW MEMBER AS SIBLING **/
+        // 1 -if targetted member has parents, add them to the incoming member's parents array
+        // 2 - after that, add the incoming member as child to those parents
+        // 3 - Similarly, if targetted member has siblings, add them to the incoming member's siblings array, and add the incoming as sibling to all of those existing siblings, not just the targetted member.
         case KinshipType.sibling:
-          // if there are already members in the family tree
-          for (const m in existingMembers) {
-            // verify if any of the existing members are siblings to the incoming one
-            const currentExistingMembersSiblings = existingMembers?.[m]?.siblings || [];
-            const existingHasIncomingAsSibling = currentExistingMembersSiblings.find(
-              (info: { node_id: string, shared_parent: string }) => info.node_id === currentMemberNodeId);
-            const incomingHasExistingAsSibling = incomingMember?.siblings?.includes(m);
-            // if they are, update each of their respective siblings array
-            if (existingHasIncomingAsSibling || incomingHasExistingAsSibling) {
-              newMemberRelationshipArray.push(existingMembers[m].node_id);
-              setFieldValue(`members[m].siblings`, [...existingMembers[m].siblings, { node_id: newNodeId }]);
+          // 1
+          if (targettedMembersParents.length) {
+            targettedMembersParents.forEach((p: string) => {
+              // 2
+              existingMembers[p].children = [...existingMembers[p]?.children || [], incomingMember.node_id];
+            });
+          }
+          // 3 -
+          if (targettedMemberNode) {
+            incomingMember.siblings = [...incomingMember?.siblings || [], ...targettedMembersSiblings, { node_id: targettedMemberNode }];
+
+            if (targettedMembersSiblings.length) {
+              targettedMembersSiblings.forEach((s: { node_id: string }) => {
+                existingMembers[s.node_id] = { ...existingMembers[s.node_id], siblings: [...existingMembers[s.node_id]?.siblings || [], ({ node_id: incomingMember.node_id })] };
+              });
+              targettedMember.siblings.push({ node_id: incomingMember.node_id });
+            } else {
+              targettedMember.siblings = [{ node_id: incomingMember.node_id }];
             }
           }
 
-          // set the current member values to allow adding a new  person
-          inverseRelation = KinshipType.sibling;
-          //! THIS IS INCORRECT. I SEE WHAT YOURE TRYING TO DO BUT YOURE USING THE SAME VARIABLE
-          incomingMember.siblings = [...incomingMember?.siblings || [], { node_id: newNodeId }];
+
+          incomingMember.parents = [...incomingMember?.parents || [], ...targettedMembersParents];
           break;
+        //? -> ADDING NEW MEMBER AS PARENT **/
+        //? V1: start by assuming theyr'e partnered with the existing parents, then implement v2 logic once thats working
+        // 1 - add the targetted member as child to the incoming one
+        // 2 -if targetted member has parents, add them to the incoming member's spouses array, and vice versa. 
+        // ? V2: UI WILL CONFIMR WHO IS THE SPOUS, if any in the near future. 
+        // 3 - if targetted member has siblings, add them as children too.
+        // ? V2: UI WILL CONFIMR WHICH SIBLINGS are actually the incoming member's children. 
         case KinshipType.parent:
-          inverseRelation = KinshipType.child;
-          incomingMember.parents = [...incomingMember?.parents || [], newNodeId];
-          break;
-        case KinshipType.spouse:
-          inverseRelation = KinshipType.spouse;
-          incomingMember.spouses = [...incomingMember?.spouses || [], newNodeId];
-          break;
-        case KinshipType.child:
-          inverseRelation = KinshipType.parent;
-          incomingMember.children = [...incomingMember?.children || [], newNodeId];
+          console.log({ commonParents: targettedMembersParents, commonSiblings: targettedMembersSiblings, incomingMember, targettedMember });
+          // 1,3
+          incomingMember.children = [...incomingMember?.children || [], ...targettedMembersSiblings, targettedMemberNode];
+          existingMembers[targettedMemberNode].parents = [...existingMembers?.[targettedMemberNode]?.parents || [], incomingMember.node_id];
+          targettedMembersSiblings.forEach((sib: { node_id: string }) => {
+            // 2
+            existingMembers[sib.node_id].parents = [...existingMembers[sib.node_id]?.parents || [], incomingMember.node_id];
+
+            if (incomingMember?.children) {
+              incomingMember.children.push(sib.node_id);
+            } else {
+              incomingMember.children = [sib.node_id];
+            }
+          });
+
+
+          targettedMembersParents.forEach((par: string) => {
+            // 2
+            existingMembers[par].spouses = [...existingMembers?.[par]?.spouses || [], incomingMember.node_id];
+
+            if (incomingMember?.spouses) {
+              incomingMember.spouses.push(par);
+            } else {
+              incomingMember.spouses = [par];
+            }
+          });
+
           break;
       };
 
-      // copy current member in the list, and clear form to allow for incoming relative's info, 
-      // and keep the list of the node_ids for all the previous members sharing a relevant relation with the current in form
-      setValues({
-        // @ts-ignore: TODO - type current properly to account for scenario below
-        ...values, current: { node_id: newNodeId, [inverseRelation]: [...newMemberRelationshipArray, currentMemberNodeId] }, members: {
-          ...values.members, [currentMemberNodeId]: { ...incomingMember }
-        }
-      });
-      // build a node object for each member. By this point of the function, the relation between the incoming member and every of the others will have already been updated
-      const newNodesToAdd = Object.values(latestValuesRef.current?.members || {}).map(m => buildNodeFromMemberValues(m));
-      const incomingMemberNode = buildNodeFromMemberValues(incomingMember);
-      // BEFORE LINE BELOW, THE POSITION, AND REMAINING NODES  PROPS NEED TO BE ADDED TO THE SIMPLE OBJECT ADDED TO MEMBERS.
-      //  sEE HOW PREVIOUS TREE COMPONEND TRAVERSED, AND APPLY IT HERE
-      // IT SHOULD POPULATE THE TREE WITH THE ADDITIONAL NODES
-// @ts-ignore
-      setNodes([...newNodesToAdd, incomingMemberNode]);
+      if (targettedMemberNode) {
+        // include any updtes to the targetted member made through the switch statement above
+        existingMembers[targettedMemberNode] = targettedMember;
+      }
+
+      const updatedValues = {
+        ...valuesRef, selected: undefined,
+        members: { ...existingMembers, [incomingMember.node_id]: { ...incomingMember, position } }
+      };
+      // by here, I will have mutated the copy object (existingMembers) with any of the relations needed.
+      setValues(updatedValues);
+      console.log('AFTER ALL UPDATES: ', { updatedValues });
+
+      // build a node object for each member.
+      const updatedNodeList = Object.values(updatedValues.members || {}).map(m => buildNodeFromMemberValues(m));
+      const updatedEdgesList = [];
+      // @ts-ignore
+      setNodes([...updatedNodeList]);
+      setFieldValue('current', { node_id: newNodeId })
+    } else {
+      alert('Missing');
     }
+  }
+
+  /**
+   * Goes throuhg the list of members, mark each of the nodes from each relations array as either assigned or not.
+   * When unassigned, declare an edge linking both
+   * return an array of all the edges delcared
+   */
+  function buildEdges() {
+    let existingMembers = latestValuesRef.current?.members || {};
+    // const newEdges: {originNode: string, [key: string]: { assigned: boolean} } = {};
+    const newEdges = [];
+    Object.values(existingMembers).map((m: any) => {
+      newEdges.push(...m?.siblings || [], ...m?.parents || []);
+    });
   }
 
   function buildNodeFromMemberValues(member: any) {
@@ -188,10 +326,14 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
       data: {
         member,
         selected: false,
-        addRelative: (k: KinshipType, meta?: string) => { showRelativeModal(k, meta) },
+        addRelative: (k: KinshipType, meta?: string) => {
+          setFieldValue('next_kin', k);
+          setFieldValue('selected', member.node_id);
+          showRelativeModal(member.node_id);
+        },
         onClick: () => ({}),
       },
-      position: { x: 0, y: 0 },
+      position: member?.position || { x: 0, y: 0 },
     };
 
   }
@@ -231,12 +373,19 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
           />
         </RadioGroup>
       </BoxRow>
-      <Grid2 container display="flex" sx={{ height: '80vh' }}>
+      {requireFieldsStatus().valid ? (
+        <BoxRow sx={{ justifyContent: 'end', position: 'fixed', top: '30vh', right: '15vw', zIndex: 1000 }}>
+          <Trans>adding</Trans> {latestValuesRef?.current?.next_kin || ''}
+          <Button variant="contained" color="primary" onClick={() => resetForm()}><Trans>cancel</Trans></Button>
+          <Button variant="contained" color="info" onClick={() => showRelativeModal(latestValuesRef?.current?.current?.node_id || '')}><Trans>add_to_tree</Trans></Button>
+        </BoxRow>
+      ) : ''}
+      <Grid2 container display="flex" sx={{ height: '80vh', position: 'relative' }}>
         <Grid2 size={isTreeExpanded ? 1 : 4} display="flex" justifyContent="start" gap={2} flexDirection="column" sx={{ overflow: 'hidden' }}>
           <MemberSidebar />
         </Grid2>
         <Grid2 size={isTreeExpanded ? 11 : 8}>
-          <GenealogyTree nodes={nodes} edges={edges} handleNodesChange={onEdgesChange} handleEdgesChange={onNodesChange} />
+          <GenealogyTree nodes={nodes} edges={edges} handleNodesChange={onNodesChange} handleEdgesChange={onEdgesChange} />
         </Grid2>
       </Grid2>
     </Box>
