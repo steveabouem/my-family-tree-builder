@@ -251,31 +251,39 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         // ? V2: UI WILL CONFIMR WHICH SIBLINGS are actually the incoming member's children. 
         case KinshipType.parent:
           console.log({ commonParents: targettedMembersParents, commonSiblings: targettedMembersSiblings, incomingMember, targettedMember });
+
+          if (targettedMembersSiblings.length) {
+            targettedMembersSiblings.forEach((sib: { node_id: string }) => {
+              // 2
+              existingMembers[sib.node_id].parents = [...existingMembers[sib.node_id]?.parents || [], incomingMember.node_id];
+              //3
+              if (incomingMember?.children) {
+                incomingMember.children.push(sib.node_id);
+              } else {
+                incomingMember.children = [sib.node_id];
+              }
+            });
+          }
           // 1,3
-          incomingMember.children = [...incomingMember?.children || [], ...targettedMembersSiblings, targettedMemberNode];
-          existingMembers[targettedMemberNode].parents = [...existingMembers?.[targettedMemberNode]?.parents || [], incomingMember.node_id];
-          targettedMembersSiblings.forEach((sib: { node_id: string }) => {
-            // 2
-            existingMembers[sib.node_id].parents = [...existingMembers[sib.node_id]?.parents || [], incomingMember.node_id];
+          incomingMember.children = [...incomingMember?.children || [], targettedMemberNode];
 
-            if (incomingMember?.children) {
-              incomingMember.children.push(sib.node_id);
-            } else {
-              incomingMember.children = [sib.node_id];
-            }
-          });
+          if (targettedMembersParents.length) {
+            targettedMembersParents.forEach((par: string) => {
+              // 2
+              existingMembers[par].spouses = [...existingMembers?.[par]?.spouses || [], incomingMember.node_id];
 
+              if (incomingMember?.spouses) {
+                // not gong to happen often but will revisit in V2 of this function
+                incomingMember.spouses.push(par);
+              } else {
+                incomingMember.spouses = [par];
+              }
+            });
+          }
 
-          targettedMembersParents.forEach((par: string) => {
-            // 2
-            existingMembers[par].spouses = [...existingMembers?.[par]?.spouses || [], incomingMember.node_id];
-
-            if (incomingMember?.spouses) {
-              incomingMember.spouses.push(par);
-            } else {
-              incomingMember.spouses = [par];
-            }
-          });
+          if (targettedMemberNode) {
+            existingMembers[targettedMemberNode].parents = [...existingMembers?.[targettedMemberNode]?.parents || [], incomingMember.node_id];
+          }
 
           break;
       };
