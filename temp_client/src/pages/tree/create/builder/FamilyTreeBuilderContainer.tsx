@@ -210,6 +210,7 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
     */
     if (hasMinRequiredRelatives) {
       let targettedMembersSiblings = targettedMember?.siblings || [];
+      let targettedMembersSpouses = targettedMember?.spouses || [];
       let targettedMembersParents = targettedMember?.parents || [];
       let targettedMembersChildren = targettedMember?.children || [];
 
@@ -243,7 +244,7 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
 
           incomingMember.parents = [...incomingMember?.parents || [], ...targettedMembersParents];
           break;
-        
+
         //? -> ADDING NEW MEMBER AS PARENT **/
         //? V1: start by assuming theyr'e partnered with the existing parents, then implement v2 logic once thats working
         // 1 - add the targetted member as child to the incoming one
@@ -314,9 +315,54 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
           }
 
           break;
+
+        //? -> ADDING NEW MEMBER AS CHILD **/
+        //? -> V2: Confirmation modal for other parent, in case targetted already has spouse(s) **/
+        // 1 - Add the targetted as parent to the incoming
+        // 2 - Add incoming as child to the targetted
+        // 3 - if targetted member has children, add them to the incoming member's siblings
+        // 4 - Add incoming member as siblings to all thos other children
+        // 5 - if targetted has spouses, add incoming as children to each spouse
+        // 6 - Add each of those spouses to incoming's parents
+        case KinshipType.child:
+          if (targettedMembersSpouses.length) {
+            console.log({targettedMembersSpouses});
+            
+            targettedMembersSpouses.forEach((spouse: string) => {
+              // 6
+              if (incomingMember?.parents) {
+                incomingMember.parents.push(spouse);
+              } else {
+                incomingMember.parents = [spouse];
+              }
+              // 5
+              existingMembers[spouse].children = [...existingMembers?.[spouse]?.children || [], incomingMember.node_id];
+            });
+          }
+          // 1
+          incomingMember.parents = [...incomingMember?.parents || [], targettedMemberNode];
+
+          if (targettedMembersChildren.length) {
+            // 3
+            targettedMembersChildren.forEach((child: string) => {
+              if (incomingMember?.siblings) {
+                incomingMember.siblings.push({node_id: child});
+              } else {
+                incomingMember.siblings = [{node_id: child}];
+              }
+              // 4
+              existingMembers[child].siblings = [...existingMembers?.[child]?.siblings || [], { node_id: incomingMember.node_id }];
+            });
+          }
+
+          if (targettedMemberNode) {
+            // 2
+            existingMembers[targettedMemberNode].children = [...existingMembers?.[targettedMemberNode]?.children || [], incomingMember.node_id];
+          }
+
+          break;
       };
 
-      
       if (targettedMemberNode) {
         // include any updtes to the targetted member made through the switch statement above
         existingMembers[targettedMemberNode] = targettedMember;
