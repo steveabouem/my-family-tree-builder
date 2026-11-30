@@ -12,8 +12,7 @@ import { useCreateFamilyTree } from 'api';
 import PageUrls from 'utils/urls';
 import MemberSidebar from './MemberSidebar';
 import BoxRow from 'components/common/containers/column';
-import { treeNodeHeight, treeNodeOffsetX, treeNodeOffsetY, treeNodeWidth } from 'pages/constants';
-
+import { treeNodeHeight, treeNodeOffsetSm, treeNodeOffsetX, treeNodeOffsetY, treeNodeWidth } from 'pages/constants';
 
 export const FamilyTreeBuilderContainer: React.FC = () => {
   const [isTreeExpanded, setIsTreeExpanded] = useState(false);
@@ -25,6 +24,7 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const requiredFields: (keyof FamilyMemberDAOV2)[] = ['visibility', 'first_name', 'last_name', 'node_id', 'deceased', 'gender'];
   const latestValuesRef: any = useRef({});
+  const assignedCoordinatesRef = useRef(new Set<string>());
 
   useEffect(() => {
     generateNodeId();
@@ -105,109 +105,84 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
   function calculatePositionFromExistingKin(existingPosition: NodePosition, incomingIsOlder?: boolean): NodePosition {
     let newPosition: { x: number, y: number } = { x: 0, y: 0 };
     const relation = latestValuesRef.current.next_kin;
-
+    /**
+     * ?V2: spots taken must be identified by the quadrant around the node. Not the node coords. You will still get nodes overlapping others otherwise
+     * ? Sibling: 
+     *  - older: same offsetY, + offsetX, younger: - offsetX. VErify that position +/- offsetX is available, otherwise keep going
+     * ? Spouse:
+     *  - male: same offsetY, - spouseoffsetX, female/other: + spouseoffsetX. VErify that position +/- spouseoffsetX is available, otherwise keep going
+     * ? Child:
+     *   same offsetX if available, otherwise + offsetX. - offsetY based on the offsetX, if available. If not, 
+     * ? PArent:
+     * same offsetX,  - offsetY, if available, otherwise continue
+     */
     switch (relation) {
       case KinshipType.sibling:
         newPosition.y = existingPosition.y;
         // ?V2 order the siblings horizontaly 
-        if (incomingIsOlder) {
-          newPosition.x = existingPosition.x + treeNodeWidth;
-        } else {
-          newPosition.x = existingPosition.x - treeNodeWidth;
+        while (isPositionTaken(newPosition.x, newPosition.y)) {
+          newPosition.x = incomingIsOlder ? existingPosition.x - treeNodeWidth : existingPosition.x + treeNodeWidth;
         }
+
+        assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
+        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
+
         break;
       case KinshipType.spouse:
-        newPosition.x = existingPosition.x - treeNodeWidth;
         newPosition.y = existingPosition.y;
+        // ?V2 position women/other genders always to the right or left. review what to do with Y axis
+        while (isPositionTaken(newPosition.x, newPosition.y)) {
+          newPosition.x = existingPosition.x - treeNodeOffsetX;
+          newPosition.y = existingPosition.y - treeNodeOffsetSm;
+        }
+
+        assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
+        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
 
         break;
       case KinshipType.child:
         // ?V2 order the children horizontaly
-        newPosition.y = existingPosition.y - treeNodeHeight;
+        newPosition.y = existingPosition.y + treeNodeOffsetY;
+        while (isPositionTaken(newPosition.x, newPosition.y)) {
+          newPosition.x = existingPosition.x - treeNodeOffsetX;
+        }
+
+        assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
+        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
 
         break;
       case KinshipType.parent:
-        newPosition.y = existingPosition.y - treeNodeHeight;
+        // ?V2 position women/other genders always to the right or left. review what to do with Y axis
+        newPosition.y = existingPosition.y - treeNodeOffsetY;
+        while (isPositionTaken(newPosition.x, newPosition.y)) {
+          newPosition.x = existingPosition.x - treeNodeOffsetX;
+        }
+
+        assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
+        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
     }
 
     return newPosition;
   }
 
-  function backfillMembersRelationshipArrays(existingMemberNodeId: string, selectedRel: KinshipType) {
-
-    const incomingMember = latestValuesRef.current?.current;
-    const existingMembers = latestValuesRef.current?.members || {};
-    const currentMemberNodeId = incomingMember?.node_id || '';
-    let existingHasIncomingAsRelation = false;
-    const newNodeId = v4();
-
-    if (incomingMember?.node_id) {
-      const newMemberRelationshipArray = [incomingMember.node_id];
-      // verify if existing members are related to incoming
-      const existingMemberPreviousRelations = existingMembers?.[existingMemberNodeId]?.[selectedRel] || [];
-      const incomingHasExistingAsRelation = incomingMember?.[selectedRel]?.includes(existingMemberNodeId);
-
-      if (selectedRel === KinshipType.parent) {
-        /* when existing member needs to lookup their parents, we check:
-        * all existing parents: update existing member's parents array with their node_ids
-        * all existing siblings: update existing member's siblings' parents array with the same parents node_ids
-        */
-        existingHasIncomingAsRelation = existingMemberPreviousRelations.find(
-          (info: { node_id: string, shared_parent: string }) => info.node_id === currentMemberNodeId);
-      } else {
-        existingHasIncomingAsRelation = existingMemberPreviousRelations.find(
-          (d: any) => d === currentMemberNodeId);
-      }
-
-      if (existingHasIncomingAsRelation || incomingHasExistingAsRelation) {
-        newMemberRelationshipArray.push(existingMembers[existingMemberNodeId].node_id);
-        setFieldValue(`members[m]?.[rel]`, [...existingMembers[existingMemberNodeId]?.[selectedRel] || [], { node_id: newNodeId }]);
-      }
-    }
-  };
-
-  /**
-   * ## Adds a relative node both on screen and in the form values
-   * - Generates a node id for the relative to be filled 
-   * - Determine the inverse relation
-   * - Add the new id to the current membr's values (the contents of the form on screen) based on that inverse rltion
-   * - Lookup other existing members in values that would share the same relation (the one in the params) (exp father means you need to lookup currnt mmbr's siblings)
-   * - Resets the 'current' member object from the form
-   * - copies it to the relevant kinship array in the members copy of the previous current values.
-  * */
   function addMember(relation?: KinshipType, meta?: string) {
     const valuesRef = latestValuesRef?.current || {};
     // @ts-ignore
     const targettedMemberNode = valuesRef?.selected;
-    const relativesPosition = valuesRef?.members?.[targettedMemberNode]?.position || { x: 0, y: 0 };
+    const relativesPosition = latestValuesRef?.current?.members?.[targettedMemberNode]?.position || { x: 0, y: 0 }; // !THIS NEVER CHANGES???
     const incomingMember = valuesRef?.current;
     const position = calculatePositionFromExistingKin(relativesPosition);
     let existingMembers = valuesRef?.members || {};
     const targettedMember = valuesRef?.members?.[targettedMemberNode];
     const newNodeId = v4();
     const hasMinRequiredRelatives = !!incomingMember && (!!targettedMember || !Object.keys(existingMembers).length);
-    console.log({ targettedMember, targettedMemberNode, existingMembers, incomingMember });
+    console.log({ latestValuesRef, relativesPosition });
 
-    /*
-    1 add 1st member with no relatives
-    2 then, and relatives from first member added onward (no node is rendered until the form has generated at least one member)
-    2a fill in new member's direct relation arrays first(if adding a sibling, update both the incoming and the targetted members' siblings array)
-    2b update all other relation types:
-    -> ADDING NEW MEMBER AS SIBLING
-      if targetted member has parents, add them to the incoming member's parents array (I think I added a parent marker for half siblings). 
-      Similarly, if targetted member has siblings, add them to the incoming member's siblings array, and add the incoming as sibling to all of those existing siblings, not just the targetted member.
-    -> ADDING NEW MEMBER AS CHILD
-      loop through targetted member's children, and update siblings array of each, also update incoming's siblings array with all those existing children.
-      all siblings must have each other's node_ids in there, but only one time
-      loop through targtetted member's spouses and update incoming's parents array with both targetted and the parent. 
-      nice to have in the UI would be to ask if existing spouse is the intended parent, or present a choice if more than one partner present.
-    -> ADDING NEW MEMBER AS PARENT
-      loop through targtted member's parents, update them with incoming as child (the parent marker I mentionned above will be used here to make sure the right parent is chosen)
-      loop through targetted member's sibling, update with incoming as an additional parent, depending on if the marker indicates it. Again, I dont see any other relation needing attention here.
-    -> ADDING NEW MEMBER AS SPOUSE
-      update incoming and targetted with each other as spouses
-      loop through targetted's children, update with incoming as an additional parent, depending on if the marker indicates it. I dont see any other relation needing attention here.
-    */
+    if (!targettedMemberNode) {
+      assignedCoordinatesRef.current.add('0-0');
+      console.log('set first coord', assignedCoordinatesRef.current);
+    }
+
     if (hasMinRequiredRelatives) {
       let targettedMembersSiblings = targettedMember?.siblings || [];
       let targettedMembersSpouses = targettedMember?.spouses || [];
@@ -326,8 +301,8 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         // 6 - Add each of those spouses to incoming's parents
         case KinshipType.child:
           if (targettedMembersSpouses.length) {
-            console.log({targettedMembersSpouses});
-            
+            console.log({ targettedMembersSpouses });
+
             targettedMembersSpouses.forEach((spouse: string) => {
               // 6
               if (incomingMember?.parents) {
@@ -346,9 +321,9 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
             // 3
             targettedMembersChildren.forEach((child: string) => {
               if (incomingMember?.siblings) {
-                incomingMember.siblings.push({node_id: child});
+                incomingMember.siblings.push({ node_id: child });
               } else {
-                incomingMember.siblings = [{node_id: child}];
+                incomingMember.siblings = [{ node_id: child }];
               }
               // 4
               existingMembers[child].siblings = [...existingMembers?.[child]?.siblings || [], { node_id: incomingMember.node_id }];
@@ -420,6 +395,11 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
     };
 
   }
+
+  function isPositionTaken(x: number, y: number): boolean {
+    return assignedCoordinatesRef.current.has(`${x}-${y}`);
+  }
+
 
   function grabProfilePictureFile(f: any) {
     console.log('file', f);
