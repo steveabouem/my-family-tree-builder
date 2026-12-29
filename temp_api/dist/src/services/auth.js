@@ -13,24 +13,13 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateUser = exports.login = exports.register = void 0;
-const dayjs_1 = __importDefault(require("dayjs"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const sequelize_1 = require("sequelize");
 const logger_1 = __importDefault(require("../utils/logger"));
 const user_1 = require("./user");
 const serviceHelpers_1 = require("./serviceHelpers");
 const User_1 = __importDefault(require("../models/User"));
-const toolkit_1 = require("../utils/toolkit");
 const register = (userData) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
-    let buffer = null;
-    const ip = userData.ip;
-    const userImage = ((_a = userData.profile_url) === null || _a === void 0 ? void 0 : _a.replace(/^data:image\/\w+;base64,/, '')) || null;
-    if (userImage) {
-        logger_1.default.info('Processing img at registration');
-        buffer = Buffer.from(userImage, 'base64');
-    }
-    const formattedValues = Object.assign(Object.assign({}, userData), { assigned_ips: [ip], created_at: (0, dayjs_1.default)(), profile_url: buffer });
     let response = {
         error: true,
         code: 500,
@@ -45,7 +34,7 @@ const register = (userData) => __awaiter(void 0, void 0, void 0, function* () {
         return response;
     }
     response.addToSession = true;
-    const userResponse = yield (0, user_1.createUser)(formattedValues);
+    const userResponse = yield (0, user_1.createUser)(userData);
     if (userResponse.code === 200) {
         logger_1.default.info('New user created ', userResponse);
     }
@@ -115,7 +104,7 @@ const updateUser = (userData) => __awaiter(void 0, void 0, void 0, function* () 
             const newPasswordIsUnused = new_password !== password;
             logger_1.default.info('PASSWORD CHECK: ', { passwordIsValid, newPasswordIsVerified, newPasswordIsUnused });
             if (passwordIsValid && newPasswordIsVerified && newPasswordIsUnused) {
-                updateData.password = bcryptjs_1.default.hashSync(new_password, (0, toolkit_1.addSeasoning)());
+                updateData.password = (0, serviceHelpers_1.scramble)(new_password);
                 logger_1.default.info('AFTER DATA UPDATE ', { updateData });
             }
             else {

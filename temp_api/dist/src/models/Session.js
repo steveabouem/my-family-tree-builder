@@ -27,6 +27,7 @@ Session.init({
 }, {
     timestamps: false,
     tableName: 'Sessions', // using the default session table. 
-    sequelize: db_1.default // passing the `sequelize` instance is required
+    sequelize: // using the default session table. 
+    db_1.default // passing the `sequelize` instance is required
 });
 exports.default = Session;

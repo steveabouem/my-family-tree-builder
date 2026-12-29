@@ -10,41 +10,38 @@ class FamilyTree extends sequelize_1.Model {
 }
 FamilyTree.init({
     id: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: sequelize_1.DataTypes.INTEGER.UNSIGNED,
         autoIncrement: true,
         primaryKey: true
-    },
-    authorized_ips: {
-        type: sequelize_1.DataTypes.JSON
-    },
-    members: {
-        type: sequelize_1.DataTypes.JSON
     },
     created_at: {
         type: sequelize_1.DataTypes.DATE,
         allowNull: false,
         defaultValue: new Date
     },
-    created_by: {
+    created_by_id: {
         type: sequelize_1.DataTypes.INTEGER,
     },
     name: {
         type: sequelize_1.DataTypes.STRING,
         allowNull: false
     },
-    emails: {
-        type: sequelize_1.DataTypes.JSON,
-        allowNull: false
+    visibility: {
+        type: sequelize_1.DataTypes.ENUM('public', 'private', 'invite_only'),
+        allowNull: false,
+        defaultValue: 'private',
     },
-    public: {
-        type: sequelize_1.DataTypes.INTEGER,
-        allowNull: false
+    default_generation_depth: {
+        type: sequelize_1.DataTypes.INTEGER
+    },
+    default_anchor_family_member_id: {
+        type: sequelize_1.DataTypes.INTEGER
     },
     updated_at: {
         type: sequelize_1.DataTypes.DATE
     },
     active: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: sequelize_1.DataTypes.BOOLEAN,
         allowNull: false
     }
 }, {

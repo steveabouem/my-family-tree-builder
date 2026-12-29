@@ -6,10 +6,10 @@
   "author": "steveabouem <celoswebs@gmail.com>",
   "license": "MIT",
   "scripts": {
-    "api": "cd ~/perso/household/temp_api && yarn dev --trace-warnings",
-    "client": "cd ~/perso/household/temp_client && yarn start",
+    "api": "cd ~/perso/household/temp_api && npm run dev --trace-warnings",
+    "client": "cd ~/perso/household/temp_client && npm run start",
     "db": "cd ~/perso/household/temp_api && mysql -u root -p",
-    "build_api": "cd ~/perso/household/temp_api && yarn build",
+    "build_api": "cd ~/perso/household/temp_api && npm run build",
     "sl": "cd ~/perso/household/temp_api/src && npx sequelize-cli -- command",
     "shared:build": "cd ~/perso/household/shared && npm run build",
     "shared:dev": "cd ~/perso/household/shared && npm run dev",

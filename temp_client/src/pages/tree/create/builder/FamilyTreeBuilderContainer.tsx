@@ -79,7 +79,6 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
   function showRelativeModal(meta?: string) {
     const currentVals = requireFieldsStatus();
     const relation = latestValuesRef?.current?.next_kin;
-    console.log('RELATION? ', { relation, nextKin: latestValuesRef?.current?.next_kin });
 
     if (currentVals.valid) {
       updateModal({
@@ -125,7 +124,6 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         }
 
         assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
-        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
 
         break;
       case KinshipType.spouse:
@@ -137,7 +135,6 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         }
 
         assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
-        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
 
         break;
       case KinshipType.child:
@@ -148,8 +145,6 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         }
 
         assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
-        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
-
         break;
       case KinshipType.parent:
         // ?V2 position women/other genders always to the right or left. review what to do with Y axis
@@ -158,9 +153,7 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
           newPosition.x = existingPosition.x - treeNodeOffsetX;
         }
 
-        assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);
-        console.log('PLACED ', { newPosition, assigned: assignedCoordinatesRef.current });
-    }
+        assignedCoordinatesRef.current.add(`${newPosition.x}-${newPosition.y}`);    }
 
     return newPosition;
   }
@@ -176,11 +169,9 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
     const targettedMember = valuesRef?.members?.[targettedMemberNode];
     const newNodeId = v4();
     const hasMinRequiredRelatives = !!incomingMember && (!!targettedMember || !Object.keys(existingMembers).length);
-    console.log({ latestValuesRef, relativesPosition });
 
     if (!targettedMemberNode) {
       assignedCoordinatesRef.current.add('0-0');
-      console.log('set first coord', assignedCoordinatesRef.current);
     }
 
     if (hasMinRequiredRelatives) {
@@ -301,8 +292,6 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
         // 6 - Add each of those spouses to incoming's parents
         case KinshipType.child:
           if (targettedMembersSpouses.length) {
-            console.log({ targettedMembersSpouses });
-
             targettedMembersSpouses.forEach((spouse: string) => {
               // 6
               if (incomingMember?.parents) {
@@ -349,8 +338,6 @@ export const FamilyTreeBuilderContainer: React.FC = () => {
       };
       // by here, I will have mutated the copy object (existingMembers) with any of the relations needed.
       setValues(updatedValues);
-      console.log('AFTER ALL UPDATES: ', { updatedValues });
-
       // build a node object for each member.
       const updatedNodeList = Object.values(updatedValues.members || {}).map(m => buildNodeFromMemberValues(m));
       const updatedEdgesList = [];

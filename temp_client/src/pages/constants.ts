@@ -3,8 +3,9 @@
  */
 export const treeNodeWidth = 150;
 export const treeNodeHeight = 50;
-export const treeNodeOffsetY = 225;
 export const treeNodeOffsetX = 125;
+export const treeNodeOffsetY = 225;
+export const treeNodeOffsetSm = 5;
 export const treeNodeParentOffsetX = 180;
 export const treeNodeParentOffsetY = 180;
 export const memberInitialsHeight = 30;

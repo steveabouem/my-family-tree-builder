@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "budget-dev",
+      "runtimeExecutable": "wsl.exe",
+      "runtimeArgs": [
+        "-e",
+        "bash",
+        "-lc",
+        "export NVM_DIR=$HOME/.nvm; . $NVM_DIR/nvm.sh; nvm use 20 >/dev/null 2>&1; cd ~/perso/play-by-play && npm run dev"
+      ],
+      "port": 3000
+    }
+  ]
+}

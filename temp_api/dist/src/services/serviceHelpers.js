@@ -17,7 +17,10 @@ exports.extractSingleDataValuesFrom = extractSingleDataValuesFrom;
 exports.extractGroupDataValuesFrom = extractGroupDataValuesFrom;
 exports.processIncomingImage = processIncomingImage;
 exports.processOutgoingImage = processOutgoingImage;
+exports.scramble = scramble;
+exports.getMatchesFromList = getMatchesFromList;
 const logger_1 = __importDefault(require("../utils/logger"));
+const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const generateResponseData = (data) => {
     return {
         error: true,
@@ -120,4 +123,36 @@ function processOutgoingImage(img) {
             return null;
         }
     }
+}
+/**
+* Use for hashing accross all services.
+* Putting here in case I need to apply more rules to the hashing in the future (complexity, pattern, etc...)
+* @param val: string
+* @returns hash
+**/
+function scramble(val) {
+    return bcryptjs_1.default.hashSync(val);
+}
+;
+/**
+ * A "worklist algorithm".
+ * @param list> an array of the given generic type
+ * @param conditionMet> a callback accepting 2 elements of that same generic type, and returning a boolean after comparison. The condition is up to you.
+ * @returns M[]. An array of lements of the generic type, empty if no match found
+ */
+function getMatchesFromList(list, conditionMet) {
+    const queue = [...list];
+    const matches = [];
+    while (queue.length > 0) {
+        const current = queue.shift();
+        for (const other of list) {
+            if (other === current)
+                continue;
+            if (conditionMet(current, other)) {
+                matches.push(current);
+                break;
+            }
+        }
+    }
+    return matches;
 }

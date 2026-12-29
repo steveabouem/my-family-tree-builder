@@ -14,36 +14,25 @@ FamilyMember.init({
         autoIncrement: true,
         primaryKey: true
     },
+    email: { type: sequelize_1.DataTypes.STRING },
     node_id: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-    tree_ids: { type: sequelize_1.DataTypes.JSON },
-    // allowNull defaults to true
+    tree_id: { type: sequelize_1.DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    deceased: { type: sequelize_1.DataTypes.BOOLEAN, allowNull: false },
+    verified_by_user: { type: sequelize_1.DataTypes.BOOLEAN, allowNull: false }, // i.e. has the person confirmed the filiation?
     user_id: { type: sequelize_1.DataTypes.INTEGER },
-    age: { type: sequelize_1.DataTypes.INTEGER },
     occupation: { type: sequelize_1.DataTypes.STRING },
     dob: { type: sequelize_1.DataTypes.STRING },
     dod: { type: sequelize_1.DataTypes.STRING },
     first_name: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-    gender: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
-    email: { type: sequelize_1.DataTypes.STRING },
+    gender: { type: sequelize_1.DataTypes.ENUM('male', 'female', 'other'), allowNull: false },
     last_name: { type: sequelize_1.DataTypes.STRING, allowNull: false },
     marital_status: { type: sequelize_1.DataTypes.STRING },
-    parents: { type: sequelize_1.DataTypes.JSON },
-    spouses: { type: sequelize_1.DataTypes.JSON },
-    position: { type: sequelize_1.DataTypes.JSON },
-    connections: { type: sequelize_1.DataTypes.JSON },
     profile_url: { type: sequelize_1.DataTypes.BLOB('long') },
-    description: { type: sequelize_1.DataTypes.STRING },
-    children: { type: sequelize_1.DataTypes.JSON },
-    siblings: { type: sequelize_1.DataTypes.JSON },
-    created_by: {
-        type: sequelize_1.DataTypes.INTEGER
-    },
-    created_at: {
-        type: sequelize_1.DataTypes.DATE
-    },
-    updated_at: {
-        type: sequelize_1.DataTypes.DATE
-    },
+    description: { type: sequelize_1.DataTypes.TEXT },
+    visibility: { type: sequelize_1.DataTypes.ENUM('public', 'family_only', 'private') },
+    created_by_id: { type: sequelize_1.DataTypes.INTEGER },
+    created_at: { type: sequelize_1.DataTypes.DATE },
+    updated_at: { type: sequelize_1.DataTypes.DATE },
 }, {
     timestamps: false,
     tableName: 'family_members',

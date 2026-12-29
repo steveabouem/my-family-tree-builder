@@ -15,33 +15,24 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteUser = exports.updatePassword = exports.updateUser = exports.getProfileDetailsByUserId = exports.createUser = void 0;
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const sequelize_1 = require("sequelize");
-const sequelize_2 = require("sequelize");
-const Role_1 = __importDefault(require("../models/Role"));
-const FamilyMember_1 = __importDefault(require("../models/FamilyMember"));
-const FamilyTree_1 = __importDefault(require("../models/FamilyTree"));
 const logger_1 = __importDefault(require("../utils/logger"));
-const User_1 = __importDefault(require("../models/User"));
-const toolkit_1 = require("../utils/toolkit");
 const serviceHelpers_1 = require("./serviceHelpers");
+const models_1 = require("../models");
+const associations_1 = require("../associations");
 const createUser = (userData) => __awaiter(void 0, void 0, void 0, function* () {
-    const hashedPassword = bcryptjs_1.default.hashSync(userData.password, (0, toolkit_1.addSeasoning)());
-    const defaultUserRole = yield Role_1.default.findOne({ where: { name: 'user' } });
+    const hashedPassword = (0, serviceHelpers_1.scramble)(userData.password);
     const payloadData = { email: '', userId: 0 };
     // @ts-ignore
     const response = (0, serviceHelpers_1.generateResponseData)(payloadData);
-    if (!defaultUserRole) {
-        logger_1.default.error('Unable to create new user: no default role available');
-        return response;
-    }
-    const formattedValues = Object.assign(Object.assign({}, userData), { status: 1, password: hashedPassword, role_id: defaultUserRole.id, created_at: new Date });
+    const formattedValues = Object.assign(Object.assign({}, userData), { status: 1, password: hashedPassword, created_at: new Date });
     const fieldsValid = validateUserFields(formattedValues);
-    const duplicate = yield (0, serviceHelpers_1.extractSingleDataValuesFrom)(User_1.default, { where: { email: userData.email } });
+    const duplicate = yield (0, serviceHelpers_1.extractSingleDataValuesFrom)(models_1.User, { where: { email: userData.email } });
     if (duplicate) {
         logger_1.default.error('! User.create ! User already exists');
         return response;
     }
     if (fieldsValid) {
-        const newUser = yield User_1.default.create(formattedValues);
+        const newUser = yield models_1.User.create(formattedValues);
         if (newUser) {
             response.code = 200;
             response.error = false;
@@ -60,25 +51,38 @@ exports.createUser = createUser;
 const getProfileDetailsByUserId = (id) => __awaiter(void 0, void 0, void 0, function* () {
     let response = null;
     try {
-        const user = yield User_1.default.findByPk(id, { attributes: { exclude: ['password', 'updated_at'] } });
+        const user = yield models_1.User.findByPk(id, { attributes: { exclude: ['password', 'updated_at'] } });
         if (user === null || user === void 0 ? void 0 : user.dataValues) {
             const data = user.dataValues;
-            const membersRecordsCount = yield FamilyMember_1.default.findAll({
+            const membersRecords = yield models_1.FamilyMember.findAll({
                 where: {
-                    email: { [sequelize_2.Op.eq]: data.email }
+                    [sequelize_1.Op.or]: [
+                        { email: { [sequelize_1.Op.eq]: data.email } }, // user might have been invited and not have confirmed yet
+                        { user_id: { [sequelize_1.Op.eq]: data.id } },
+                    ]
                 }
             });
-            const nodeIds = [...membersRecordsCount.map(m => m.node_id)];
-            const treesCount = yield FamilyTree_1.default.count({
-                where: {
-                    members: { [sequelize_2.Op.like]: `%${data.email}%` }
-                }
+            const userTrees = yield models_1.FamilyTree.findAll({
+                where: { created_by_id: { [sequelize_1.Op.eq]: data.id } },
+                include: [
+                    { model: models_1.Collaborator, as: associations_1.associationAliases.treeCollaborators, where: { user_id: data.id }, required: false },
+                    {
+                        model: models_1.FamilyMember, as: associations_1.associationAliases.treeMembers, where: {
+                            [sequelize_1.Op.or]: [
+                                { user_id: data.id },
+                                { email: (data === null || data === void 0 ? void 0 : data.email) || 'N/A' }, //email not always available
+                            ]
+                        }, required: false
+                    },
+                ],
+                subQuery: false
             });
-            logger_1.default.info('Retrieved user profile info', { treesCount, nodeIds, membersRecordsCount });
+            logger_1.default.info('Retrieved user profile info', { userTrees, membersRecordsCount: membersRecords });
             response = {
                 error: false,
                 code: 200,
-                payload: Object.assign(Object.assign({}, data), { membersRecordsCount: nodeIds.length, treesCount })
+                payload: Object.assign(Object.assign({}, data), { membersRecords,
+                    userTrees })
             };
         }
         else {
@@ -103,7 +107,7 @@ const getProfileDetailsByUserId = (id) => __awaiter(void 0, void 0, void 0, func
 exports.getProfileDetailsByUserId = getProfileDetailsByUserId;
 const updateUser = (id, updateData) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const user = yield User_1.default.findByPk(id);
+        const user = yield models_1.User.findByPk(id);
         if (!user)
             return null;
         yield user.update(updateData);
@@ -117,7 +121,7 @@ const updateUser = (id, updateData) => __awaiter(void 0, void 0, void 0, functio
 exports.updateUser = updateUser;
 const updatePassword = (passwordData) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const currentUser = yield User_1.default.findOne({ where: { email: passwordData.email } });
+        const currentUser = yield models_1.User.findOne({ where: { email: passwordData.email } });
         if (!currentUser) {
             logger_1.default.error('Reset Password. No matching user');
             return null;
@@ -127,7 +131,7 @@ const updatePassword = (passwordData) => __awaiter(void 0, void 0, void 0, funct
         const newPasswordIsUnused = passwordData.newPassword !== passwordData.password;
         if (passwordIsValid && newPasswordIsVerified && newPasswordIsUnused) {
             const updatedUser = yield currentUser.update({
-                password: bcryptjs_1.default.hashSync(passwordData.newPassword, (0, toolkit_1.addSeasoning)())
+                password: (0, serviceHelpers_1.scramble)(passwordData.newPassword)
             });
             logger_1.default.info('password changed: ', updatedUser);
             return updatedUser;
@@ -145,7 +149,7 @@ const updatePassword = (passwordData) => __awaiter(void 0, void 0, void 0, funct
 exports.updatePassword = updatePassword;
 const deleteUser = (id) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const user = yield User_1.default.findByPk(id);
+        const user = yield models_1.User.findByPk(id);
         if (!user)
             return false;
         yield user.destroy();
@@ -158,16 +162,6 @@ const deleteUser = (id) => __awaiter(void 0, void 0, void 0, function* () {
 });
 exports.deleteUser = deleteUser;
 const validateUserFields = (values) => {
-    // if (!values.dob) {
-    //   logger.info('missing dob');
-    //   logger.error('! User.validateUserFields ! missing dob');
-    //   return false;
-    // }
-    // if (!values?.assigned_ips?.length || !values.assigned_ips) {
-    //   logger.info('missing assigned IPs');
-    //   logger.error('! User.validateUserFields ! missing assigned IPs.');
-    //   return false;
-    // }
     if (!values.first_name) {
         logger_1.default.info('missing first_name');
         logger_1.default.error('! User.validateUserFields ! missing first_name');
@@ -188,11 +182,6 @@ const validateUserFields = (values) => {
         logger_1.default.error('! User.validateUserFields ! missing last_name');
         return false;
     }
-    // if (!values.marital_status) {
-    //   logger.info('missing marital_status');
-    //   logger.error('! User.validateUserFields ! missing marital_status');
-    //   return false;
-    // }
     if (!values.password) {
         logger_1.default.info('missing password');
         logger_1.default.error('! User.validateUserFields ! missing password');
@@ -211,28 +200,6 @@ const getRelatedFamilies = (id) => __awaiter(void 0, void 0, void 0, function* (
     }
     catch (e) {
         logger_1.default.error('Failed to get related families:', e);
-        return [];
-    }
-});
-const getExtendedFamiliesDetails = (id) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
-    try {
-        const currentUser = yield (0, exports.getProfileDetailsByUserId)(id);
-        if (!currentUser)
-            return [];
-        const select = `
-        SELECT * 
-        FROM Users user 
-        JOIN Families family ON family.id = user.imm_family 
-        WHERE JSON_CONTAINS(family.members, :partner) ;
-      `;
-        const extendedFamilies = yield ((_a = User_1.default.sequelize) === null || _a === void 0 ? void 0 : _a.query(select, {
-            type: sequelize_1.QueryTypes.SELECT,
-        }));
-        return extendedFamilies || [];
-    }
-    catch (e) {
-        logger_1.default.error('Failed to get extended families details:', e);
         return [];
     }
 });

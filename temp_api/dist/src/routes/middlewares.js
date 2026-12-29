@@ -14,7 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.authCheck = void 0;
 const logger_1 = __importDefault(require("../utils/logger"));
-const helpers_1 = require("./helpers");
+const routeHelpers_1 = require("./routeHelpers");
 const authCheck = (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
     const publicUrls = ['/api/auth/login', '/api/auth/logout', '/api/auth/register'];
@@ -65,7 +65,7 @@ const authCheck = (req, res, next) => __awaiter(void 0, void 0, void 0, function
         sessionDetails: (_a = req === null || req === void 0 ? void 0 : req.session) === null || _a === void 0 ? void 0 : _a.details,
         cookie: req.headers.cookie,
     });
-    const userAuthenticated = (0, helpers_1.isUserAuthenticated)(req);
+    const userAuthenticated = (0, routeHelpers_1.isUserAuthenticated)(req);
     if (userAuthenticated) {
         return next();
     }

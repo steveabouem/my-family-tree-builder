@@ -10,7 +10,7 @@ class User extends sequelize_1.Model {
 }
 User.init({
     id: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: sequelize_1.DataTypes.INTEGER.UNSIGNED,
         autoIncrement: true,
         primaryKey: true
     },
@@ -23,10 +23,6 @@ User.init({
     dob: {
         type: sequelize_1.DataTypes.STRING,
     },
-    assigned_ips: {
-        type: sequelize_1.DataTypes.JSON,
-        allowNull: false
-    },
     marital_status: {
         type: sequelize_1.DataTypes.STRING,
     },
@@ -38,11 +34,8 @@ User.init({
         allowNull: false,
     },
     gender: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: sequelize_1.DataTypes.ENUM('male', 'female', 'other'),
         allowNull: false,
-    },
-    has_ipa: {
-        type: sequelize_1.DataTypes.INTEGER,
     },
     email: {
         type: sequelize_1.DataTypes.STRING,
@@ -63,21 +56,17 @@ User.init({
         type: sequelize_1.DataTypes.STRING,
         allowNull: false,
     },
-    role_id: {
-        type: sequelize_1.DataTypes.INTEGER,
-        allowNull: false
-    },
-    createdAt: {
+    created_at: {
         type: sequelize_1.DataTypes.DATE,
         allowNull: false,
         defaultValue: new Date
     },
-    updatedAt: {
+    updated_at: {
         type: sequelize_1.DataTypes.DATE,
     },
 }, {
     timestamps: false,
     tableName: 'users',
-    sequelize: db_1.default, // passing the `sequelize` instance is required
+    sequelize: db_1.default // passing the `sequelize` instance is required
 });
 exports.default = User;
